@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#075e54">
+  <title>Our Little Inbox</title>
+  <style>
+    :root{
+      --green:#075e54;--green2:#128c7e;--sent:#d9fdd3;--received:#fff;
+      --page:#dfe5e7;--chat:#efeae2;--ink:#111b21;--muted:#667781;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0}
+    body{font-family:Arial,Helvetica,sans-serif;background:var(--page);color:var(--ink)}
+    .app{width:min(100%,900px);height:100dvh;margin:auto;background:var(--chat);display:flex;flex-direction:column;box-shadow:0 0 28px #0002}
+    .topbar{height:68px;flex:none;background:var(--green);color:#fff;display:flex;align-items:center;gap:12px;padding:10px 16px}
+    .avatar{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:#ffffff25;font-size:21px}
+    .heading{flex:1;min-width:0}
+    .heading strong{display:block;font-size:16px;font-weight:700}
+    .heading span{display:block;margin-top:4px;color:#d6e9e5;font-size:12px}
+    .connection{font-size:11px;color:#d6e9e5;white-space:nowrap}
+    .chat{flex:1;min-height:0;overflow-y:auto;padding:18px 14px;background-color:var(--chat);
+      background-image:radial-gradient(#d8d1c7 .7px,transparent .7px);background-size:9px 9px}
+    .day{width:max-content;max-width:90%;margin:12px auto 16px;padding:7px 12px;border-radius:8px;background:#fff;color:#54656f;font-size:11px;box-shadow:0 1px 1px #0001}
+    .row{display:flex;margin:7px 0}.row.mine{justify-content:flex-end}
+    .bubble{max-width:min(82%,580px);padding:9px 11px 6px;border-radius:9px;background:var(--received);box-shadow:0 1px 1px #0002;overflow-wrap:anywhere}
+    .mine .bubble{background:var(--sent)}
+    .sender{font-size:11px;font-weight:700;color:#075e54;margin-bottom:5px}
+    .body{font-size:14px;line-height:1.45;white-space:pre-wrap}
+    .meta{display:flex;justify-content:flex-end;gap:8px;margin-top:5px;color:var(--muted);font-size:10px}
+    .empty{margin:22px auto;padding:10px 14px;border-radius:8px;background:#ffffffd9;color:#667781;text-align:center;font-size:13px;width:max-content;max-width:95%}
+    .notice{min-height:18px;padding:2px 14px 5px;background:#f0f2f5;color:#667781;font-size:11px}
+    .composer{display:flex;align-items:flex-end;gap:9px;padding:10px;background:#f0f2f5;border-top:1px solid #d9dfe2}
+    .composebox{flex:1;min-width:0;background:#fff;border-radius:12px;padding:8px 10px}
+    textarea{display:block;width:100%;min-height:38px;max-height:125px;resize:none;border:0;outline:0;font:14px Arial;line-height:1.45;color:var(--ink)}
+    .compose-bottom{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:5px}
+    .hint{font-size:10px;color:#87949b}
+    select{border:0;outline:0;background:#f5f7f7;padding:7px 8px;border-radius:8px;font-size:12px;color:#34434a;max-width:145px}
+    .send{width:44px;height:44px;flex:none;border:0;border-radius:50%;background:#00a884;color:white;font-size:19px;cursor:pointer}
+    .send:disabled{opacity:.5;cursor:wait}
+    @media(min-width:700px){
+      body{padding:18px 0}
+      .app{height:calc(100dvh - 36px);border-radius:12px;overflow:hidden}
+      .chat{padding:22px 28px}
+    }
+    @media(max-width:420px){
+      .topbar{height:62px;padding:8px 12px}
+      .chat{padding:12px 9px}
+      .composer{padding:8px;gap:7px}
+      .bubble{max-width:88%}
+      .connection{font-size:10px}
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="avatar">♥</div>
+      <div class="heading">
+        <strong>Our Little Inbox</strong>
+        <span>Messages between Mishri &amp; Yashuu</span>
+      </div>
+      <div class="connection" id="connection">Connecting…</div>
+    </header>
+
+    <section class="chat" id="chat" aria-live="polite">
+      <div class="empty">Your messages will appear here.</div>
+    </section>
+
+    <div class="notice" id="notice" role="status"></div>
+
+    <form class="composer" id="composer">
+      <div class="composebox">
+        <textarea id="message" maxlength="1500" rows="1" placeholder="Type a message…" aria-label="Message"></textarea>
+        <div class="compose-bottom">
+          <span class="hint">Enter to send · Shift + Enter for a new line</span>
+          <select id="sender" aria-label="Sent by">
+            <option value="Mishri">Sent by: Mishri</option>
+            <option value="Yashuu">Sent by: Yashuu</option>
+          </select>
+        </div>
+      </div>
+      <button class="send" id="send" type="submit" aria-label="Send message">➤</button>
+    </form>
+  </main>
+
+  <script>
+    // Paste your deployed Google Apps Script Web App URL below.
+    const API_URL = "https://script.google.com/macros/s/AKfycbwnnONYaxuhhvsFRW5ATPYvCQoT7eVJjOgiwa2Dw75BIAQoI7raqqllji4nFCRY7aIs/exec";
+    const REFRESH_INTERVAL = 5000;
+
+    const chat = document.getElementById("chat");
+    const composer = document.getElementById("composer");
+    const input = document.getElementById("message");
+    const senderSelect = document.getElementById("sender");
+    const sendButton = document.getElementById("send");
+    const connection = document.getElementById("connection");
+    const notice = document.getElementById("notice");
+
+    let messagesCache = [];
+    let sending = false;
+    let loading = false;
+
+    function apiRequest(params) {
+      return new Promise((resolve, reject) => {
+        const callback = "inbox_cb_" + Date.now() + "_" + Math.random().toString(36).slice(2);
+        const script = document.createElement("script");
+        let finished = false;
+
+        const cleanup = () => {
+          if (finished) return;
+          finished = true;
+          clearTimeout(timer);
+          try { delete window[callback]; } catch (_) { window[callback] = undefined; }
+          script.remove();
+        };
+
+        const timer = setTimeout(() => {
+          cleanup();
+          reject(new Error("Server timed out. Check your connection."));
+        }, 15000);
+
+        window[callback] = data => {
+          cleanup();
+          resolve(data);
+        };
+
+        const query = new URLSearchParams({
+          ...params,
+          callback,
+          _: String(Date.now())
+        });
+
+        script.src = API_URL + "?" + query.toString();
+        script.onerror = () => {
+          cleanup();
+          reject(new Error("Could not connect to Google Apps Script."));
+        };
+        document.body.appendChild(script);
+      });
+    }
+
+    function dayLabel(dateText) {
+      const date = new Date(dateText + "T00:00:00");
+      if (Number.isNaN(date.getTime())) return dateText || "Earlier";
+      const today = new Date();
+      const yesterday = new Date();
+      yesterday.setDate(today.getDate() - 1);
+      const sameDay = (a,b) =>
+        a.getFullYear() === b.getFullYear() &&
+        a.getMonth() === b.getMonth() &&
+        a.getDate() === b.getDate();
+
+      if (sameDay(date,today)) return "Today";
+      if (sameDay(date,yesterday)) return "Yesterday";
+      return date.toLocaleDateString(undefined,{day:"numeric",month:"long",year:"numeric"});
+    }
+
+    function renderMessages(messages, forceBottom = false) {
+      const nearBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 110;
+      chat.replaceChildren();
+
+      if (!messages.length) {
+        const empty = document.createElement("div");
+        empty.className = "empty";
+        empty.textContent = "No messages yet. Leave the first one.";
+        chat.appendChild(empty);
+        return;
+      }
+
+      let previousDay = "";
+      messages.forEach(item => {
+        const currentDay = dayLabel(item.date);
+        if (currentDay !== previousDay) {
+          const day = document.createElement("div");
+          day.className = "day";
+          day.textContent = currentDay;
+          chat.appendChild(day);
+          previousDay = currentDay;
+        }
+
+        const row = document.createElement("div");
+        row.className = "row" + (item.sender === senderSelect.value ? " mine" : "");
+
+        const bubble = document.createElement("article");
+        bubble.className = "bubble";
+
+        const sender = document.createElement("div");
+        sender.className = "sender";
+        sender.textContent = item.sender || "Unknown";
+
+        const body = document.createElement("div");
+        body.className = "body";
+        body.textContent = item.message || "";
+
+        const meta = document.createElement("div");
+        meta.className = "meta";
+
+        const time = document.createElement("span");
+        time.textContent = item.time || "";
+
+        meta.appendChild(time);
+        bubble.append(sender, body, meta);
+        row.appendChild(bubble);
+        chat.appendChild(row);
+      });
+
+      if (forceBottom || nearBottom) chat.scrollTop = chat.scrollHeight;
+    }
+
+    async function loadMessages() {
+      if (loading) return;
+      if (!API_URL.startsWith("https://script.google.com/")) {
+        connection.textContent = "Setup needed";
+        notice.textContent = "Add your Apps Script Web App URL inside index.html.";
+        return;
+      }
+
+      loading = true;
+      try {
+        const response = await apiRequest({action:"list"});
+        if (!response || !response.ok) throw new Error(response?.error || "Could not load history.");
+
+        connection.textContent = "Online";
+        notice.textContent = "";
+        const nextMessages = Array.isArray(response.messages) ? response.messages : [];
+        if (JSON.stringify(nextMessages) !== JSON.stringify(messagesCache)) {
+          messagesCache = nextMessages;
+          renderMessages(messagesCache);
+        }
+      } catch (error) {
+        connection.textContent = "Offline";
+        notice.textContent = error.message;
+      } finally {
+        loading = false;
+      }
+    }
+
+    async function sendMessage() {
+      const message = input.value.trim();
+      if (!message || sending) return;
+
+      if (!API_URL.startsWith("https://script.google.com/")) {
+        notice.textContent = "Add your Apps Script Web App URL inside index.html first.";
+        return;
+      }
+
+      sending = true;
+      sendButton.disabled = true;
+      notice.textContent = "Sending…";
+
+      try {
+        const response = await apiRequest({
+          action:"send",
+          sender:senderSelect.value,
+          message
+        });
+
+        if (!response || !response.ok) throw new Error(response?.error || "Message was not saved.");
+
+        input.value = "";
+        input.style.height = "auto";
+        notice.textContent = "Message sent.";
+        await loadMessages();
+        chat.scrollTop = chat.scrollHeight;
+        input.focus();
+      } catch (error) {
+        notice.textContent = "Send failed: " + error.message;
+      } finally {
+        sending = false;
+        sendButton.disabled = false;
+      }
+    }
+
+    composer.addEventListener("submit", event => {
+      event.preventDefault();
+      sendMessage();
+    });
+
+    input.addEventListener("keydown", event => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        sendMessage();
+      }
+    });
+
+    input.addEventListener("input", () => {
+      input.style.height = "auto";
+      input.style.height = Math.min(input.scrollHeight,125) + "px";
+    });
+
+    senderSelect.addEventListener("change", () => renderMessages(messagesCache));
+
+    loadMessages();
+    setInterval(loadMessages, REFRESH_INTERVAL);
+  </script>
+</body>
+</html>
